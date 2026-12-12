@@ -112,22 +112,28 @@ function sub(t,f1,f2,d,g){const o=ac.createOscillator(),v=ac.createGain();o.type
 function launch(){if(!ac||muted)return;const t=ac.currentTime;sub(t,140,45,.2,.35);nz(t,.06,'highpass',3000,1500,.12);nz(t,.45,'bandpass',300,1800,.22);nz(t+.02,.55,'lowpass',900,120,.2,shaper())}
 function blast(d,k){if(!ac||muted)return;const t=ac.currentTime;if(t-lastB<.05)return;lastB=t;nz(t,.05,'highpass',2500,1200,.25*k);sub(t,90,28,d*.8,.6*k);nz(t,d,'lowpass',1600,50,.55*k,shaper());nz(t+.03,d*.6,'bandpass',500,90,.25*k)}
 function droneSnd(){if(!ac||muted)return;const t=ac.currentTime,d=1.8;for(const f of [110,113,166]){const o=ac.createOscillator(),lf=ac.createOscillator(),lg=ac.createGain(),fl=ac.createBiquadFilter(),v=ac.createGain();o.type='sawtooth';o.frequency.value=f;lf.frequency.value=rnd(5,9);lg.gain.value=6;lf.connect(lg);lg.connect(o.frequency);fl.type='lowpass';fl.frequency.value=900;v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(.05,t+.3);v.gain.linearRampToValueAtTime(0,t+d);o.connect(fl);fl.connect(v);v.connect(ac.destination);o.start(t);lf.start(t);o.stop(t+d);lf.stop(t+d)}}
-let mG=null,mNext=0,mStep=0;
+let mG=null,mNext=0,mStep=0,mTr=-1;
 function mInit(){if(mG||!ac)return;mG=ac.createGain();mG.gain.value=.55;mG.connect(ac.destination)}
 function mOsc(type,f,t,d,g,lp){const o=ac.createOscillator(),fl=ac.createBiquadFilter(),v=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);fl.type='lowpass';fl.frequency.value=lp;v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(g,t+(d>1?.4:Math.min(.02,d/4)));v.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(fl);fl.connect(v);v.connect(mG);o.start(t);o.stop(t+d+.02)}
 function mKick(t,g){const o=ac.createOscillator(),v=ac.createGain();o.frequency.setValueAtTime(70,t);o.frequency.exponentialRampToValueAtTime(32,t+.22);v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(.0001,t+.3);o.connect(v);v.connect(mG);o.start(t);o.stop(t+.32)}
 function mNoise(t,d,type,f,g){const s=ac.createBufferSource(),fl=ac.createBiquadFilter(),v=ac.createGain();s.buffer=nb;fl.type=type;fl.frequency.value=f;v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(fl);fl.connect(v);v.connect(mG);s.start(t,Math.random()*.5,d+.02)}
-const ROOT=[73.42,58.27,65.41,73.42],OST=[1,1,1,1.19,1,1,.891,.749];
+const TR=[
+ {n:'precinct',bpm:90,roots:[73.42,58.27,65.41,73.42],ost:[1,1,1,1.19,1,1,.891,.749],pad:[1,1.498],kick:[0,8],snare:[4,12]},
+ {n:'escape',bpm:78,roots:[55,43.65,49,41.2],ost:[1,1,1,1,1,1,1,1.498],pad:[2,2.378,2.997],kick:[0],snare:[8],long:1,eighth:1},
+ {n:'fog',bpm:96,roots:[69.3,61.74,55,61.74],ost:[1,1.498,1,1.189,1,1.498,1,.891],pad:[1,1.189],kick:[0,10],snare:[12],arp:[4,4.757,5.993,4.757,8]},
+ {n:'thing',bpm:70,roots:[61.74,61.74,51.91,55],ost:[1,1,0,0,0,0,0,0],pad:[1,1.059,1.498],kick:[0,3],snare:[],tick:1,eighth:1}];
 function music(){if(!ac||!mOn||muted||paused||!(st==='play'||st==='tally'||st==='dying')){if(ac)mNext=ac.currentTime;return}mInit();
- const lvl=boss?2:wave>=4?1:0,bpm=boss?118:Math.min(112,90+wave*2),sd=60/bpm/4;
+ const wv=Math.max(1,wave),ti=((wv-1)/4|0)%TR.length,tk=TR[ti],ep=(wv-1)%4,lvl=boss?2:ep>=2?1:0,bpm=tk.bpm+(boss?22:ep*4),sd=60/bpm/4,low=tk.n==='thing';
+ if(ti!==mTr){mTr=ti;mStep=0}
  if(mNext<ac.currentTime)mNext=ac.currentTime+.05;
- while(mNext<ac.currentTime+.2){const t=mNext,s=mStep%16,bar=(mStep>>4)%8,r=ROOT[bar>>1];
-  if(s===0||s===8||(lvl>0&&s===10)||(lvl>1&&(s===4||s===12)))mKick(t,.5);
-  if(lvl>0&&(s===4||s===12))mNoise(t,.14,'bandpass',1800,.18);
-  if(lvl>0&&(s===14||s===15))mNoise(t,.06,'bandpass',2200,.06);
-  if(lvl===0&&s===12)mNoise(t,.1,'bandpass',1600,.07);
-  if(s%2===0&&(lvl>0||s%4===0))mOsc('sawtooth',r*OST[(s>>1)%8],t,sd*1.6,.07,420);
-  if(s===0){mOsc('sawtooth',r,t,sd*16,.035,260);mOsc('sawtooth',r*1.498,t,sd*16,.025,260)}
+ while(mNext<ac.currentTime+.2){const t=mNext,s=mStep%16,bar=(mStep>>4)%8,r=tk.roots[bar>>1];
+  if(tk.kick.includes(s)||(lvl>0&&s===tk.kick[0]+6)||(lvl>1&&s%4===0))mKick(t,.5);
+  if(tk.snare.includes(s)&&(lvl>0||ti!==0||s===12))mNoise(t,tk.long?.5:.14,'bandpass',1800,lvl>0?.18:.1);
+  if(lvl>0&&ti===0&&(s===14||s===15))mNoise(t,.06,'bandpass',2200,.06);
+  const o=tk.ost[(s>>1)%8];if(o&&s%2===0&&(lvl>0||s%4===0||tk.eighth))mOsc('sawtooth',r*o,t,sd*(low?3:1.6),.07,low?260:420);
+  if(s===0&&bar%2===0)for(const k of tk.pad)mOsc('sawtooth',r*k,t,sd*32,.022,tk.n==='escape'?900:300);
+  if(tk.arp&&(lvl>0||s%2===0))mOsc('triangle',r*tk.arp[mStep%5],t,sd*.9,.025,3000);
+  if(tk.tick&&s%4===2)mNoise(t,.02,'highpass',6000,.05);
   if(lvl>1&&(s===0||s===6||s===10))for(const k of [2,2.378,2.997])mOsc('sawtooth',r*k,t,.28,.03,1400);
   if(lvl>1&&s%2===1)mNoise(t,.03,'highpass',7000,.04);
   mNext+=sd;mStep++}}
