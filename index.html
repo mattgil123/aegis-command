@@ -87,6 +87,7 @@ const UP=[
  {k:'ciws',n:'phalanx ammo',d:'+1 ciws burst per wave',max:2,b:4000},
  {k:'drn',n:'drone bay',d:'+4 drones per swarm',max:2,b:2500},
  {k:'shield',n:'city shield',d:'blocks one hit on a city',max:99,b:2500,once:1,ok:()=>cities.some(c=>c.alive&&!c.sh)},
+ {k:'bshield',n:'battery shield',d:'blocks one hit on a missile battery',max:99,b:3000,once:1,ok:()=>bats.some(b=>!b.sh)},
  {k:'rebuild',n:'rebuild city',d:'restore a destroyed city',max:99,b:6000,once:1,ok:()=>cities.some(c=>!c.alive)}];
 const cost=u=>u.once?u.b:u.b*((U[u.k]||0)+1);
 let ciws=1,ciwsT=0,ciwsAcc=0,tracers=[],drones=1,swarm=[];const CIWS_D=1.4;
@@ -163,7 +164,7 @@ function endWave(){const ammo=bats.reduce((s,b)=>s+(b.alive?b.ammo:0),0),cl=citi
 function showTally(){const c0=ov.querySelector('.card'),sc=c0?c0.scrollTop:0;showOv(tallyHTML());const c=ov.querySelector('.card');if(c)c.scrollTop=sc}
 function armory(){return `<h2 style="margin-top:16px">armory</h2><p class="dim">credits <b style="color:var(--a)">${cred.toLocaleString()}</b> · earned with points; spending never lowers your score</p><table class="arm"><tbody>`+UP.map(u=>{const lv=U[u.k]||0,c=cost(u),can=lv<u.max&&cred>=c&&(!u.ok||u.ok());return `<tr><td><b>${u.n}</b><br><span class="dim">${u.d}</span></td><td class="n">${u.once?'':'■'.repeat(lv)+'□'.repeat(u.max-lv)}</td><td class="n"><button class="buy" data-buy="${u.k}"${can?'':' disabled'}>${lv>=u.max?'max':c.toLocaleString()}</button></td></tr>`}).join('')+'</tbody></table>'}
 function buy(k){const u=UP.find(x=>x.k===k);if(!u)return;const c=cost(u),lv=U[k]||0;if(cred<c||lv>=u.max||(u.ok&&!u.ok()))return;cred-=c;
- if(k==='shield')pick(cities.filter(c=>c.alive&&!c.sh)).sh=true;else if(k==='rebuild')pick(cities.filter(c=>!c.alive)).alive=true;else U[k]=lv+1;
+ if(k==='bshield')pick(bats.filter(b=>!b.sh)).sh=true;else if(k==='shield')pick(cities.filter(c=>c.alive&&!c.sh)).sh=true;else if(k==='rebuild')pick(cities.filter(c=>!c.alive)).alive=true;else U[k]=lv+1;
  tone(600,1200,.12,'triangle',.05);showTally()}
 function tallyHTML(){const {ammo,cl,ab,cb}=lastT;return(`<div class="card"><p class="k">// wave ${wave} clear · ${mult}x</p><h2>sky secure</h2><table class="tl"><tbody><tr><td>unused interceptors</td><td class="n">${ammo} × ${5*mult}</td><td class="n">${ab.toLocaleString()}</td></tr><tr><td>cities standing</td><td class="n">${cl} × ${100*mult}</td><td class="n">${cb.toLocaleString()}</td></tr>${spare?`<tr><td>bonus cities banked</td><td class="n"></td><td class="n">${spare}</td></tr>`:''}</tbody></table>${armory()}<button class="go">launch wave ${wave+1}${(wave+1)%5===0?' · boss':''}</button></div>`)}
 function gameOver(){st='over';overT=1;best.forEach(b=>b.me=false);const rec={s:score,w:wave,d:new Date().toISOString().slice(0,10),me:true};best.push(rec);best.sort((a,b)=>b.s-a.s);best=best.slice(0,5);
@@ -179,7 +180,7 @@ function title(){showOv(`<div class="card"><p class="k">// orbital defense grid 
 <li><b>emp</b> (or <b>e</b>) wipes the sky once fully charged.</li>
 <li><b>ciws</b> (or <b>c</b>) last-resort phalanx gun: shreds every missile below the halfway line. one per wave.</li>
 <li><b>drones</b> (or <b>x</b>) launch a 12-drone swarm that loiters low and rams anything entering the drone zone. one per wave.</li>
-<li><b>armory</b> spend credits between waves on upgrades, city shields and rebuilds.</li>
+<li><b>armory</b> spend credits between waves on upgrades, city and battery shields, and rebuilds.</li>
 <li><b>every 5th wave</b> an orbital platform attacks. blast it apart to clear the wave.</li>
 <li><b>new threats</b> decoys fizzle out mid-sky (don't waste ammo), cruise missiles skim in low from the sides, hypersonics zigzag fast.</li>
 <li><b>weather</b> fog hides trails up high; wind drifts your interceptors.</li>
@@ -204,7 +205,7 @@ function kill(m,e,base){const pts=base*mult;addScore(pts);combo++;comboT=1.1;emp
  if(combo>=3&&combo%2)fl(m.x,m.y-24*px-6,'chain ×'+combo,C.c);blast(.5,.22);if(combo>=3)tone(500+combo*50,800+combo*50,.08,'triangle',.03);hudUp()}
 function hit(m){mkE(m.x,m.ty,{max:30,pl:false});shake=.35;blast(1.3,.9);
  for(const c of cities)if(c.alive&&Math.abs(c.x-m.x)<24){if(c.sh){c.sh=false;burst(c.x,c.y-14,C.c,20);tone(800,300,.25,'triangle',.05);continue}c.alive=false;burst(c.x,c.y-8,C.r,26);tone(140,40,.6,'sawtooth',.06)}
- for(const b of bats)if(b.alive&&Math.abs(b.x-m.x)<24){b.alive=false;b.ammo=0;burst(b.x,b.y,C.r,26)}hudUp()}
+ for(const b of bats)if(b.alive&&Math.abs(b.x-m.x)<24){if(b.sh){b.sh=false;burst(b.x,b.y-10,C.c,20);tone(800,300,.25,'triangle',.05);continue}b.alive=false;b.ammo=0;burst(b.x,b.y,C.r,26)}hudUp()}
 function useEmp(){if(st!=='play'||paused||emp<1)return;emp=0;flash=1;shake=.5;
  for(const m of ems){m.dead=true;addScore(25*mult);burst(m.x,m.y,C.c,8)}
  for(const p of planes){p.dead=true;addScore(100*mult);burst(p.x,p.y,C.c,14)}if(boss)bossHit(3);
@@ -272,6 +273,7 @@ function drawCity(c,i){if(!c.alive){cx.fillStyle='rgba(255,77,94,.55)';for(let k
 function drawBat(b){const x=b.x,y=b.y;cx.textAlign='center';cx.font=`600 ${10*px}px ${FONT}`;
  if(!b.alive){cx.fillStyle=C.r;cx.fillText('offline',x,y-8);return}
  cx.strokeStyle=C.g;cx.lineWidth=1.8*px;cx.beginPath();cx.moveTo(x-6,y+1);cx.lineTo(x,y-9);cx.lineTo(x+6,y+1);cx.stroke();
+ if(b.sh){cx.strokeStyle='rgba(90,209,255,.55)';cx.lineWidth=1.2*px;cx.beginPath();cx.arc(x,y+4,22,Math.PI,0);cx.stroke()}
  const R=[4,3,2,1];let k=0;for(let r=0;r<4;r++)for(let j=0;j<R[r];j++,k++){cx.fillStyle=k<b.ammo?C.a:'#26303c';cx.fillRect(x+(j-(R[r]-1)/2)*7-2,y+24-r*5,4,3)}
  if(b.ammo>10){cx.fillStyle=C.a;cx.fillText('+'+(b.ammo-10),x+22,y+20)}
  if(b.ammo<=3){cx.fillStyle=b.ammo?C.a:C.r;cx.fillText(b.ammo?'low':'out',x,y-14)}}
